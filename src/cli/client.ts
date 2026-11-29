@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as z from 'zod/mini';
 import {
   Account,
+  AddResult,
   type ChatAction,
   Chat,
   ChatInfo,
@@ -171,6 +172,11 @@ export class Client {
   }
   async messageAction(chatId: string, messageId: string, action: MessageAction): Promise<void> {
     await this.#request('POST', `${this.#chat(chatId)}/messages/${encodeURIComponent(messageId)}/action`, { body: action });
+  }
+  async addParticipants(chatId: string, ids: readonly string[]): Promise<AddResult[]> {
+    const r = z.array(AddResult).safeParse(await this.#request('POST', `${this.#chat(chatId)}/participants`, { body: { add: ids } }));
+    if (!r.success) throw new CliError('réponse inattendue du démon (ajout de membres)');
+    return r.data;
   }
   async react(chatId: string, messageId: string, emoji: string): Promise<void> {
     await this.#request('POST', `${this.#chat(chatId)}/messages/${encodeURIComponent(messageId)}/react`, { body: { emoji } });

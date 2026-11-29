@@ -129,6 +129,15 @@ void describe('serveur HTTP', () => {
     assert.deepEqual(calls[0]?.args.slice(0, 2), [CHAT, 'bonjour']);
   });
 
+  void it('ajout de membres : groupe seulement, liste validée', async () => {
+    const group = encodeURIComponent('1@g.us');
+    assert.equal((await request('POST', `/chats/${encodeURIComponent(CHAT)}/participants`, { add: ['a@s.whatsapp.net'] })).status, 400);
+    assert.equal((await request('POST', `/chats/${group}/participants`, { add: [] })).status, 400);
+    calls.length = 0;
+    assert.equal((await request('POST', `/chats/${group}/participants`, { add: ['a@s.whatsapp.net'] })).status, 200);
+    assert.deepEqual(calls[0], { method: 'addParticipants', args: ['1@g.us', ['a@s.whatsapp.net']] });
+  });
+
   void it('comptes : ajout, routes préfixées, retrait (sauf le premier)', async () => {
     const { id } = z.parse(z.object({ id: z.string() }), await (await request('POST', '/accounts')).json());
     assert.equal(id, 'second');

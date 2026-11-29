@@ -50,6 +50,7 @@ import {
   statusOf,
   statusRank,
   uploadKind,
+  type AddResult,
 } from '../shared/api.ts';
 import { errorMessage } from '../shared/errors.ts';
 import type { Upload } from './server.ts';
@@ -1544,6 +1545,7 @@ export class WhatsApp {
       created: null,
       participants: [],
       commonGroups: [],
+      canAdd: false,
     };
     let info: ChatInfo;
     if (chatId.endsWith('@g.us')) {
@@ -1555,13 +1557,16 @@ export class WhatsApp {
       this.#emitChats([chatId]);
       const participants = g.participants
         .map((p) => {
-          const id = this.#jid(p.phoneNumber ?? p.id);
+          // numéro plutôt que lid quand il est connu (membres actuels exclus du choix des ajouts)
+          const id = this.#store.canonical(this.#jid(p.phoneNumber ?? p.id));
           const me = this.#store.isMe(id);
           return { id, name: me ? 'Vous' : this.#store.displayName(id), admin: p.admin ?? null, me };
         })
         // moi d'abord, puis administrateurs, puis par nom
         .toSorted((a, b) => Number(b.me) - Number(a.me) || Number(b.admin !== null) - Number(a.admin !== null) || a.name.localeCompare(b.name, 'fr'));
-      info = { ...base, name: g.subject || name, group: true, description: g.desc ?? null, created: g.creation ?? null, participants };
+      // ajout de membres : administrateur, ou réglage « tous les membres peuvent ajouter »
+      const canAdd = this.#store.readOnly(chatId) !== 'left' && participants.some((p) => p.me) && (role.admin || g.memberAddMode === true);
+      info = { ...base, name: g.subject || name, group: true, description: g.desc ?? null, created: g.creation ?? null, participants, canAdd };
     } else {
       const phone = chatId.endsWith('@s.whatsapp.net') ? (chatId.split('@')[0] ?? null) : null;
       let about: string | null = null;
@@ -1581,6 +1586,25 @@ export class WhatsApp {
     }
     this.#infos.set(chatId, { at: Date.now(), info });
     return info;
+  }
+
+  /** Ajoute des personnes à un groupe ; résultat par personne (codes de WhatsApp). */
+  async addParticipants(chatId: string, ids: readonly string[]): Promise<AddResult[]> {
+    const sock = this.#open();
+    const results = await sock.groupParticipantsUpdate(chatId, [...ids], 'add');
+    // fiche du groupe et groupes en commun à relire (participants)
+    this.#infos.delete(chatId);
+    this.#groups = null;
+    // réponse rapprochée par identifiant (lid ramené au numéro connu) ; à défaut par position,
+    // seulement si la réponse a une ligne par personne demandée
+    const key = (jid: string): string => this.#store.canonical(this.#jid(jid));
+    return ids.map((id, i) => {
+      const r = results.find((x) => x.jid !== undefined && key(x.jid) === key(id)) ?? (results.length === ids.length ? results[i] : undefined);
+      const status = r?.status ?? '';
+      // 200 : ajoutée ; 409 : déjà membre ; 403 : confidentialité (invitation à envoyer)
+      const outcome: AddResult['outcome'] = status === '200' ? 'added' : status === '409' ? 'already' : status === '403' ? 'invite' : 'error';
+      return { id, outcome };
+    });
   }
 
   /** Groupes dont je fais partie, avec leurs participants (une requête, gardée 10 minutes). */

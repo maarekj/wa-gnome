@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCommand, buildRouteMap, type CommandContext, numberParser } from '@stricli/core';
-import { type Chat, type ChatAction, type ChatList, DEFAULT_ACCOUNT } from '../shared/api.ts';
+import { addSummary, type Chat, type ChatAction, type ChatList, DEFAULT_ACCOUNT } from '../shared/api.ts';
 import { CliError, Client, endpoint } from './client.ts';
 import { chatLines, hitLines, jidLabel, messageLines, paint, when } from './format.ts';
 import { ask, confirmed, resolveChat, resolveList, type Session, USAGE } from './prompt.ts';
@@ -494,8 +494,38 @@ const lists = buildRouteMap({
   aliases: { rm: 'remove' },
 });
 
+const groupAdd = buildCommand({
+  docs: { brief: 'Ajoute des membres à un groupe (administrateur, ou ajout ouvert à tous)' },
+  parameters: {
+    flags: common,
+    positional: { kind: 'array', parameter: { brief: 'Groupe, puis contacts (nom, numéro ou identifiant)', parse: String, placeholder: 'groupe contact' } },
+  },
+  async func(this: Ctx, flags: Common, ...args: string[]) {
+    const [groupQuery, ...people] = args;
+    const s = session(flags);
+    const group = await resolveChat(s, groupQuery);
+    if (!group.group) throw new CliError(`${group.name} n'est pas un groupe`, USAGE);
+    if (people.length === 0 && !s.interactive) throw new CliError('contacts manquants : wa group add <groupe> <contact>…', USAGE);
+    const targets: Chat[] = [];
+    for (const p of people.length > 0 ? people : [await ask(s, 'Contact à ajouter')]) targets.push(await resolveChat(s, p)); // oxlint-disable-line no-await-in-loop -- choix éventuel, un à la fois
+    if (!(await confirmed(s, `Ajouter ${targets.map((t) => t.name).join(', ')} à ${group.name} ?`))) return;
+    const results = await s.client.addParticipants(
+      group.id,
+      targets.map((t) => t.id),
+    );
+    const names = new Map(targets.map((t) => [t.id, t.name]));
+    print(flags, results, () => [addSummary(results, (id) => names.get(id) ?? jidLabel(id))]);
+    if (results.some((r) => r.outcome === 'error')) process.exitCode = 1;
+  },
+});
+
+const group = buildRouteMap({
+  docs: { brief: 'Groupes : ajouter des membres' },
+  routes: { add: groupAdd },
+});
+
 export const routes = buildRouteMap({
   docs: { brief: 'Client WhatsApp en ligne de commande (démon wa-gnome)' },
-  routes: { status, accounts, chats, messages, send, search, contacts, info, chat, lists, react, edit, delete: remove, forward, scheduled, unschedule },
+  routes: { status, accounts, chats, messages, send, search, contacts, info, chat, group, lists, react, edit, delete: remove, forward, scheduled, unschedule },
   aliases: { ls: 'chats', m: 'messages', s: 'send' },
 });

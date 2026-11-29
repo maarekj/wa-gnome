@@ -467,8 +467,32 @@ export const ChatInfo = z.object({
   participants: z.array(Participant),
   /** groupes en commun (contact seulement) */
   commonGroups: z.array(z.object({ id: z.string(), name: z.string(), size: z.number() })),
+  /** groupe : je peux y ajouter des membres (administrateur, ou ajout ouvert à tous) */
+  canAdd: z.boolean(),
 });
 export type ChatInfo = z.infer<typeof ChatInfo>;
+
+/** Ajout de membres à un groupe (`POST /chats/:id/participants`). */
+export const AddParticipantsBody = z.object({ add: z.array(z.string()).check(z.minLength(1)) });
+
+/**
+ * Résultat de l'ajout d'une personne : ajoutée, déjà membre, invitation nécessaire (sa
+ * confidentialité refuse l'ajout direct), ou erreur.
+ */
+export const AddResult = z.object({ id: z.string(), outcome: z.enum(['added', 'already', 'invite', 'error']) });
+export type AddResult = z.infer<typeof AddResult>;
+
+/** Résumé des résultats d'un ajout de membres (toast). */
+export function addSummary(results: readonly AddResult[], nameOf: (id: string) => string): string {
+  const of = (o: AddResult['outcome']): string[] => results.filter((r) => r.outcome === o).map((r) => nameOf(r.id));
+  const parts = [
+    of('added').length > 0 ? `${of('added').join(', ')} ${of('added').length > 1 ? 'ajoutés' : 'ajouté(e)'}` : '',
+    of('already').length > 0 ? `déjà membre : ${of('already').join(', ')}` : '',
+    of('invite').length > 0 ? `ajout refusé par la confidentialité (invitation nécessaire) : ${of('invite').join(', ')}` : '',
+    of('error').length > 0 ? `échec : ${of('error').join(', ')}` : '',
+  ];
+  return parts.filter((p) => p !== '').join(' ; ');
+}
 
 /** Onglets de la galerie des médias : genres de messages qu'ils regroupent. */
 export const GALLERY_KINDS = {

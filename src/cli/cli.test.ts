@@ -161,6 +161,16 @@ void describe('commandes sur le faux démon', () => {
     assert.notEqual((await lastCall())?.args[1], 'Bonjour');
   });
 
+  void it('ajout de membres à un groupe', () => {
+    const results = json('group', 'add', 'Famille', 'Élodie', 'Marc', 'Alice');
+    assert.deepEqual(results, [
+      { id: '33600000020@s.whatsapp.net', outcome: 'added' },
+      { id: '33600000021@s.whatsapp.net', outcome: 'invite' },
+      { id: '33600000001@s.whatsapp.net', outcome: 'already' },
+    ]);
+    assert.equal(wa('group', 'add', 'Alice', 'Élodie', '--json').code, 2);
+  });
+
   void it('agent : entrée standard ouverte jamais fermée, pas de blocage', async () => {
     const child = spawn(process.execPath, [path.join(root, 'src', 'cli', 'main.ts'), 'send', 'Alice', '--no-input', '--json'], {
       env: { ...process.env, WA_GNOME_DATA_DIR: dir, WA_GNOME_PORT: String(port) },

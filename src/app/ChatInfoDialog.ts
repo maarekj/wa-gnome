@@ -7,6 +7,7 @@ import { type ChatInfo, formatPhone, isMuted, type Participant } from '../shared
 import { errorMessage } from '../shared/errors.ts';
 import { esc, fmtDay } from '../shared/format.ts';
 import type { Store } from '../shared/store.ts';
+import { openAddMembers } from './AddMembers.ts';
 import { avatarText } from './ChatList.tsx';
 import { bindAvatar, type Pictures } from './pictures.ts';
 
@@ -68,7 +69,7 @@ function textRow(title: string, text: string, footnote: string | null): Adw.Pref
 }
 
 /** Contenu de la fiche une fois chargée. */
-function content(info: ChatInfo, store: Store, pictures: Pictures, actions: InfoActions, close: () => void): Adw.PreferencesPage {
+function content(info: ChatInfo, store: Store, pictures: Pictures, actions: InfoActions, close: () => void, reload: () => void): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage();
   const top = new Adw.PreferencesGroup();
   top.add(header(info, pictures));
@@ -142,6 +143,13 @@ function content(info: ChatInfo, store: Store, pictures: Pictures, actions: Info
   }
   if (info.group && info.participants.length > 0) {
     const members = new Adw.PreferencesGroup({ title: infoSubtitle(info).replace('Groupe · ', '') });
+    // administrateur (ou ajout ouvert à tous) : ajout de membres depuis le carnet
+    if (info.canAdd) {
+      const addRow = new Adw.ActionRow({ title: 'Ajouter des membres', activatable: true });
+      addRow.add_prefix(new Gtk.Image({ iconName: 'list-add-symbolic' }));
+      addRow.connect('activated', () => openAddMembers(addRow, store, pictures, info.id, new Set(info.participants.map((p) => p.id)), actions.toast, reload));
+      members.add(addRow);
+    }
     for (const p of info.participants) {
       members.add(
         participantRow(p, pictures, (person) => {
@@ -164,13 +172,23 @@ export function openChatInfo(parent: Gtk.Widget, store: Store, pictures: Picture
   const group = chatId.endsWith('@g.us');
   const dialog = new Adw.Dialog({ title: group ? 'Infos du groupe' : 'Infos du contact', child: view, contentWidth: 460, contentHeight: 680 });
   dialog.present(parent);
-  void (async (): Promise<void> => {
+  /** fiche chargée (relue après un ajout de membres : nouvelle page à la place de l'ancienne) */
+  const load = async (): Promise<void> => {
     try {
       const info = await store.client.info(chatId);
+      const old = stack.get_child_by_name('info');
+      if (old !== null) stack.remove(old);
       stack.add_named(
-        content(info, store, pictures, actions, () => {
-          dialog.close();
-        }),
+        content(
+          info,
+          store,
+          pictures,
+          actions,
+          () => {
+            dialog.close();
+          },
+          () => void load(),
+        ),
         'info',
       );
       stack.visibleChildName = 'info';
@@ -181,5 +199,6 @@ export function openChatInfo(parent: Gtk.Widget, store: Store, pictures: Picture
       );
       stack.visibleChildName = 'error';
     }
-  })();
+  };
+  void load();
 }

@@ -235,6 +235,8 @@ const add = (
   return m;
 };
 const ME = '33600000000@s.whatsapp.net';
+/** membres ajoutés à Famille pendant la démonstration (fiche du groupe) */
+const added: string[] = [];
 store.setMe([ME]);
 const ALICE = '33600000001@s.whatsapp.net';
 const BOB = '33600000002@s.whatsapp.net';
@@ -653,6 +655,7 @@ const backend: Backend = {
       created: null,
       participants: [],
       commonGroups: [],
+      canAdd: false,
     };
     if (chatId === GROUP) {
       const p = (id: string, admin: 'admin' | 'superadmin' | null, me = false) => ({ id, name: me ? 'Vous' : store.displayName(id), admin, me });
@@ -661,7 +664,9 @@ const backend: Backend = {
         group: true,
         description: 'Organisation des repas du dimanche 🍽️',
         created: now - 400 * 24 * H,
-        participants: [p(ME, null, true), p(ALICE, 'superadmin'), p(BOB, null)],
+        // moi administrateur : ajout de membres possible
+        participants: [p(ME, 'admin', true), p(ALICE, 'superadmin'), p(BOB, null), ...added.map((id) => p(id, null))],
+        canAdd: true,
       });
     }
     return Promise.resolve({
@@ -678,6 +683,18 @@ const backend: Backend = {
             ]
           : [],
     });
+  },
+  // ajout de membres : Marc refuse les ajouts directs (confidentialité), les membres sont « déjà membre »
+  addParticipants: (chatId, ids) => {
+    const members = new Set([ME, ALICE, BOB, ...added]);
+    return Promise.resolve(
+      ids.map((id) => {
+        if (members.has(id)) return { id, outcome: 'already' as const };
+        if (id === '33600000021@s.whatsapp.net') return { id, outcome: 'invite' as const };
+        if (chatId === GROUP) added.push(id);
+        return { id, outcome: 'added' as const };
+      }),
+    );
   },
   // faux annuaire : numéros commençant par 0 sans compte
   lookup: (digits) => Promise.resolve(digits.startsWith('0') ? null : `${digits}@s.whatsapp.net`),
@@ -870,7 +887,9 @@ function extraAccount(id: string): Account & { pair: () => void; incoming: (chat
         created: null,
         participants: [],
         commonGroups: [],
+        canAdd: false,
       }),
+    addParticipants: (_chatId, ids) => Promise.resolve(ids.map((who) => ({ id: who, outcome: 'added' as const }))),
     typing: resolved,
     rejectCall: resolved,
     seeStatus: resolved,

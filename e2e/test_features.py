@@ -882,3 +882,31 @@ def test_contact_partage(run_app):
     # « Écrire » : discussion avec le contact
     app.click('button', 'Écrire à Esther Brami')
     wait_until(lambda: app.opened_chat() == 'Esther Brami', 10, 'discussion avec Esther')
+
+
+def test_ajouter_des_membres(run_app):
+    fake, app = run_app()
+    app.open_chat('Famille')
+    app.point(wait_until(lambda: app.root.findChild(lambda n: n.showing and n.description == 'Infos du groupe', retry=False, requireResult=False), 5, 'bouton du titre'))
+    # ligne en bas de la fiche : fiche défilée d'abord
+    e = app.find('label', 'Médias, documents et audio').get_extents(Atspi.CoordType.WINDOW)
+    dx, dy = conftest._OFFSET or (0, 0)
+    subprocess.run(['xdotool', 'mousemove', str(e.x + dx), str(e.y + dy), 'click', '--repeat', '5', '5'], check=True, timeout=5)
+    time.sleep(0.5)
+    app.point(app.find('label', 'Ajouter des membres'))
+    # membres actuels exclus du choix ; Élodie et Marc cochés
+    app.find(None, 'Élodie Bernard')
+    assert not app.root.findChild(lambda n: n.showing and n.name == 'Alice Martin' and n.roleName == 'check box', retry=False, requireResult=False)
+    app.point(app.find('label', 'Élodie Bernard'))
+    app.point(app.find('label', 'Marc Dubois'))
+    # recherche : carnet filtré, cases cochées gardées
+    app.type('élo')
+    app.text_gone('Marc Dubois', 5)
+    app.click('button', 'Ajouter (2)')
+    # récapitulatif : Marc refuse les ajouts directs (confidentialité du faux démon)
+    assert app.text_visible('Élodie Bernard ajouté(e)')
+    assert app.text_visible('invitation nécessaire')
+    call = fake.wait_call('addParticipants')
+    assert call['args'] == [GROUP, ['33600000020@s.whatsapp.net', '33600000021@s.whatsapp.net']]
+    # fiche relue : Élodie parmi les participants
+    wait_until(lambda: app.text_visible('4 participants'), 10, 'fiche relue')

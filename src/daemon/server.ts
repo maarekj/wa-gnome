@@ -61,6 +61,8 @@ import {
   UPLOAD_VOICE_SECONDS,
   UPLOAD_VOICE_WAVEFORM,
   READ_ONLY_TEXT,
+  AddParticipantsBody,
+  type AddResult,
 } from '../shared/api.ts';
 import { recentLogs } from './log.ts';
 import type { Store } from './store.ts';
@@ -91,6 +93,8 @@ export interface Backend {
   lookup: (digits: string) => Promise<string | null>;
   /** fiche d'un contact ou d'un groupe */
   info: (chatId: string) => Promise<ChatInfo>;
+  /** ajoute des personnes au groupe ; résultat par personne */
+  addParticipants: (chatId: string, ids: readonly string[]) => Promise<AddResult[]>;
   typing: (chatId: string, state: 'composing' | 'recording' | 'paused') => Promise<void>;
   /** refuse un appel qui sonne ; `message` envoyé à l'appelant */
   rejectCall: (callId: string, message?: string) => Promise<void>;
@@ -312,6 +316,13 @@ export function startServer(opts: { host: string; port: number; token: string; a
       case 'GET /chats/:id/pins':
         json(res, 200, store.pins(chatId, Math.floor(Date.now() / 1000), MAX_PINNED_MESSAGES));
         return;
+      case 'POST /chats/:id/participants': {
+        if (!chatId.endsWith('@g.us')) throw new HttpError(400, 'pas un groupe');
+        const body = AddParticipantsBody.safeParse(await readBody(req));
+        if (!body.success) throw new HttpError(400, z.prettifyError(body.error));
+        json(res, 200, await wa.addParticipants(chatId, body.data.add));
+        return;
+      }
       case 'GET /chats/:id/info':
         json(res, 200, await wa.info(chatId));
         return;

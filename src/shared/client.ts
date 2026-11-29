@@ -33,6 +33,7 @@ import {
   UPLOAD_REPLY,
   UPLOAD_VOICE_SECONDS,
   UPLOAD_VOICE_WAVEFORM,
+  AddResult,
 } from './api.ts';
 import { errorMessage, HttpError } from './errors.ts';
 
@@ -239,6 +240,11 @@ export class WaClient {
   /** Messages épinglés d'une discussion, le plus récemment épinglé d'abord. */
   pins(chatId: string): Promise<Message[]> {
     return this.request('GET', `/chats/${encodeURIComponent(chatId)}/pins`, z.array(Message));
+  }
+
+  /** Ajoute des personnes au groupe : résultat par personne. */
+  addParticipants(chatId: string, ids: readonly string[]): Promise<AddResult[]> {
+    return this.request('POST', `/chats/${encodeURIComponent(chatId)}/participants`, z.array(AddResult), { add: ids });
   }
 
   /** Fiche d'un contact ou d'un groupe. */
