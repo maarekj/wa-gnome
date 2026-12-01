@@ -1,3 +1,41 @@
+diff --git a/lib/Socket/messages-recv.js b/lib/Socket/messages-recv.js
+index f2003ac00ef223468c432a1bbe0a0eb02c1453b2..361fa15af6447965d2939d69b1767f0f65a2d654 100644
+--- a/lib/Socket/messages-recv.js
++++ b/lib/Socket/messages-recv.js
+@@ -1576,11 +1576,22 @@ export const makeMessagesRecvSocket = (config) => {
+             return exec(node, false).catch(err => onUnexpectedError(err, identifier));
+         }
+     };
++    // wa-gnome (WhiskeySockets/Baileys#2883) : statuts livrés en <status> de premier niveau, à
++    // acquitter, sinon le serveur retient les messages entrants puis coupe le flux (ack, 500)
++    const handleStatus = async (node) => {
++        try {
++            await sendMessageAck(node);
++        }
++        catch (error) {
++            onUnexpectedError(error, 'acking status stanza');
++        }
++    };
+     const offlineNodeProcessor = makeOfflineNodeProcessor(new Map([
+         ['message', handleMessage],
+         ['call', handleCall],
+         ['receipt', handleReceipt],
+-        ['notification', handleNotification]
++        ['notification', handleNotification],
++        ['status', handleStatus]
+     ]), {
+         isWsOpen: () => ws.isOpen,
+         onUnexpectedError,
+@@ -1621,6 +1632,9 @@ export const makeMessagesRecvSocket = (config) => {
+     ws.on('CB:notification', async (node) => {
+         await processNode('notification', node, 'handling notification', handleNotification);
+     });
++    ws.on('CB:status', async (node) => {
++        await processNode('status', node, 'acking status stanza', handleStatus).catch(error => onUnexpectedError(error, 'acking status stanza'));
++    });
+     ws.on('CB:ack,class:message', (node) => {
+         handleBadAck(node).catch(error => onUnexpectedError(error, 'handling bad ack'));
+     });
 diff --git a/lib/Socket/messages-send.js b/lib/Socket/messages-send.js
 index d61e064d01252fb1aaae4bf7b0f295df8a3c4def..cfcf9e3ebba2c350b892f3c17f8044300846562c 100644
 --- a/lib/Socket/messages-send.js
@@ -106,3 +144,14 @@ index c30265d36671bacd25a8c456cafedcd9fc2fdd9a..a4e110defa66d3b27385af4ba9d1b6c2
      else if (action?.localeSetting?.locale) {
          ev.emit('settings.update', { setting: 'locale', value: action.localeSetting.locale });
      }
+diff --git a/lib/Utils/offline-node-processor.d.ts b/lib/Utils/offline-node-processor.d.ts
+index c3a3dc7e8c80f8223190d5f43134455a5c3e0354..fb8a1e544ac12493b284857060f47f7cdc11e7fa 100644
+--- a/lib/Utils/offline-node-processor.d.ts
++++ b/lib/Utils/offline-node-processor.d.ts
+@@ -1,5 +1,5 @@
+ import type { BinaryNode } from '../WABinary/index.js';
+-export type MessageType = 'message' | 'call' | 'receipt' | 'notification';
++export type MessageType = 'message' | 'call' | 'receipt' | 'notification' | 'status';
+ export type OfflineNodeProcessorDeps = {
+     isWsOpen: () => boolean;
+     onUnexpectedError: (error: Error, msg: string) => void;

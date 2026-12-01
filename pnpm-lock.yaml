@@ -175,7 +175,7 @@ overrides:
   '@girs/gst-1.0': 5.5.0
 
 patchedDependencies:
-  baileys@7.0.0-rc14: 84283d896002ba861cd7e2e71a9af654d9f641ca3eb107286faf75dd5370ca1c
+  baileys@7.0.0-rc14: 59d5d6d7e52754cd582a712e94e3143d18c7a2c194dd7a15ae05b2ebd739cef2
 
 importers:
 
@@ -189,7 +189,7 @@ importers:
         version: 1.3.0
       baileys:
         specifier: 7.0.0-rc14
-        version: 7.0.0-rc14(patch_hash=84283d896002ba861cd7e2e71a9af654d9f641ca3eb107286faf75dd5370ca1c)(sharp@0.35.5(@types/node@26.6.6))
+        version: 7.0.0-rc14(patch_hash=59d5d6d7e52754cd582a712e94e3143d18c7a2c194dd7a15ae05b2ebd739cef2)(sharp@0.35.5(@types/node@26.6.6))
       gnim:
         specifier: ^1.9.1
         version: 1.9.1
@@ -2015,7 +2015,7 @@ snapshots:
 
   atomic-sleep@1.0.0: {}
 
-  baileys@7.0.0-rc14(patch_hash=84283d896002ba861cd7e2e71a9af654d9f641ca3eb107286faf75dd5370ca1c)(sharp@0.35.5(@types/node@26.6.6)):
+  baileys@7.0.0-rc14(patch_hash=59d5d6d7e52754cd582a712e94e3143d18c7a2c194dd7a15ae05b2ebd739cef2)(sharp@0.35.5(@types/node@26.6.6)):
     dependencies:
       '@cacheable/node-cache': 1.7.6
       '@hapi/boom': 9.1.4
