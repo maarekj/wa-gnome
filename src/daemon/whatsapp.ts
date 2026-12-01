@@ -9,6 +9,7 @@ import {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   generateMessageIDV2,
   jidNormalizedUser,
   makeCacheableSignalKeyStore,
@@ -219,8 +220,10 @@ export class WhatsApp {
     const { state, saveCreds } = await useMultiFileAuthState(this.#authDir);
     if (this.#stopped) return;
     this.#keys = state.keys;
-    // version du client web annoncée : la plus récente connue, sinon celle de Baileys
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    // version du client web annoncée : celle que sert WhatsApp Web (une version trop ancienne
+    // est refusée à la connexion : « Connection Failure »), sinon celle publiée par Baileys
+    const web = await fetchLatestWaWebVersion().catch(() => ({ version: undefined, isLatest: false }));
+    const { version } = web.isLatest ? web : await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
     this.#webVersion = version === undefined ? null : [...version];
     if (this.#stopped) return;
     const sock = makeWASocket({
