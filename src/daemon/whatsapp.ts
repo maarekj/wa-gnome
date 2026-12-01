@@ -77,6 +77,7 @@ import {
   viewOnceOf,
 } from './convert.ts';
 import { logger } from './log.ts';
+import { chooseVersion, failureText, parseVersion } from './connection.ts';
 import { Pictures } from './pictures.ts';
 import type { ChatPatch, Store } from './store.ts';
 
@@ -221,9 +222,19 @@ export class WhatsApp {
     if (this.#stopped) return;
     this.#keys = state.keys;
     // version du client web annoncée : celle que sert WhatsApp Web (une version trop ancienne
-    // est refusée à la connexion : « Connection Failure »), sinon celle publiée par Baileys
+    // est refusée à la connexion), gardée en base ; à défaut la plus récente entre la dernière
+    // lue et celle publiée par Baileys
     const web = await fetchLatestWaWebVersion().catch(() => ({ version: undefined, isLatest: false }));
-    const { version } = web.isLatest ? web : await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    const fromWeb = web.isLatest && web.version !== undefined ? parseVersion(JSON.stringify(web.version)) : null;
+    if (fromWeb === null) logger.warn('version de WhatsApp Web illisible : dernière version connue utilisée');
+    else this.#store.setMeta('web-version', JSON.stringify(fromWeb));
+    const baileys = fromWeb === null ? await fetchLatestBaileysVersion().catch(() => ({ version: undefined })) : { version: undefined };
+    const chosen = chooseVersion(
+      fromWeb,
+      parseVersion(this.#store.meta('web-version')),
+      parseVersion(baileys.version === undefined ? null : JSON.stringify(baileys.version)),
+    );
+    const version: [number, number, number] | undefined = chosen === null ? undefined : [chosen[0], chosen[1], chosen[2]];
     this.#webVersion = version === undefined ? null : [...version];
     if (this.#stopped) return;
     const sock = makeWASocket({
@@ -298,7 +309,10 @@ export class WhatsApp {
           this.#setStatus({ state: 'closed', error: 'Session remplacée par une autre connexion de ce poste : redémarrez le démon pour la reprendre' });
           return;
         }
-        this.#setStatus({ state: 'closed', error: u.lastDisconnect?.error === undefined ? null : errorText(u.lastDisconnect.error) });
+        // refus expliqué (code de WhatsApp) et journalisé
+        const error = u.lastDisconnect?.error === undefined ? null : failureText(errorText(u.lastDisconnect.error), code);
+        if (error !== null && code !== DisconnectReason.restartRequired) logger.warn({ code }, `connexion fermée : ${error}`);
+        this.#setStatus({ state: 'closed', error });
         // 515 (restartRequired) : normal juste après l'appairage
         if (!this.#stopped) this.#restart(code === DisconnectReason.restartRequired ? 0 : reconnectDelay(this.#failures++));
       }
